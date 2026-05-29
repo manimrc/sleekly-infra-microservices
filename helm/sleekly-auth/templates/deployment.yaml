@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sleekly-auth.fullname" . }}
+  labels:
+    {{- include "sleekly-auth.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sleekly-auth.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        azure.workload.identity/use: "true"
+        {{- include "sleekly-auth.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "sleekly-auth.fullname" . }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          env:
+            - name: PORT
+              value: {{ .Values.env.PORT | quote }}
+            - name: RUST_LOG:
+              value: {{ .Values.env.RUST_LOG | quote }}
+            - name: FRONTEND_URL
+              value: {{ .Values.env.FRONTEND_URL | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sleekly-auth.fullname" . }}-db-secret
+                  key: database-url
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sleekly-auth.fullname" . }}-jwt-secret
+                  key: jwt-secret
+          volumeMounts:
+            - name: secrets-store-inline
+              mountPath: "/mnt/secrets-store"
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: secrets-store-inline
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ include "sleekly-auth.fullname" . }}-keyvault-secrets

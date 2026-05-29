@@ -1,0 +1,50 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sleekly-service-alerts
+  namespace: sleekly-prod
+  labels:
+    role: alert-rules
+spec:
+  groups:
+  - name: sleekly-golden-signals
+    rules:
+    # ─── Latency Alert ───────────────────────────────────────────────────────
+    - alert: SleeklyHighLatency
+      expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 0.5
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High request latency detected on service {{ $labels.service }}"
+        description: "The 95th percentile latency of {{ $labels.service }} is above 500ms for more than 5 minutes."
+
+    # ─── Error Rate Alert ────────────────────────────────────────────────────
+    - alert: SleeklyHighErrorRate
+      expr: (sum(rate(http_requests_total{status=~"5.."}[5m])) by (service) / sum(rate(http_requests_total[5m])) by (service)) * 100 > 1
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Elevated HTTP 5xx error rate on service {{ $labels.service }}"
+        description: "HTTP error rate for service {{ $labels.service }} is {{ $value }}%, which exceeds the 1% threshold."
+
+    # ─── Traffic Spike Alert ─────────────────────────────────────────────────
+    - alert: SleeklyTrafficSpike
+      expr: sum(rate(http_requests_total[5m])) by (service) > 1000
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Traffic spike detected on service {{ $labels.service }}"
+        description: "Service {{ $labels.service }} is experiencing traffic > 1000 RPS."
+
+    # ─── Saturation Alert (CPU) ──────────────────────────────────────────────
+    - alert: SleeklyPodCpuSaturation
+      expr: sum(rate(container_cpu_usage_seconds_total{container!=""}[5m])) by (pod) / sum(container_spec_cpu_quota{container!=""}/100000) by (pod) * 100 > 85
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Pod CPU saturation high for {{ $labels.pod }}"
+        description: "CPU usage for pod {{ $labels.pod }} is above 85% of limit for 5 minutes."

@@ -1,0 +1,43 @@
+replicaCount: 2
+
+image:
+  repository: sleeklyprodacr.azurecr.io/sleekly-canvas-service
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+service:
+  type: ClusterIP
+  port: 8082
+
+resources:
+  limits:
+    cpu: 300m
+    memory: 512Mi
+  requests:
+    cpu: 150m
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+
+keyvault:
+  enabled: true
+  name: "sleekly-prod-kv"
+  tenantId: "YOUR_AZURE_TENANT_ID"
+  clientId: "YOUR_MANAGED_IDENTITY_CLIENT_ID"
+
+persistence:
+  enabled: true
+  storageClass: "azurefile-csi" # Standard Azure File share storage class
+  accessMode: ReadWriteMany     # Required for multiple replicas sharing uploads
+  size: 10Gi
+  mountPath: "/app/uploads"
+
+env:
+  PORT: "8082"
+  RUST_LOG: "sleekly_canvas_service=info,tower_http=info"
+  FRONTEND_URL: "https://sleekly.com"
+  MEDIA_DIR: "/app/uploads"

@@ -1,0 +1,32 @@
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Local Env Files
+.env
+.env.local
+*.env
+*.secret
+
+# Terraform / IaC
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local Docker Data / Volumes
+.docker-data/
+postgres_data/
+media_uploads/
+uploads/
+
+# Helm Output / Cache
+.helm/
+*.tgz
+helm-charts/*.tgz

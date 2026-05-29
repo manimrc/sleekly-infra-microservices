@@ -1,0 +1,133 @@
+version: '3.8'
+
+networks:
+  microservices-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  media_uploads:
+
+services:
+  # ─── PostgreSQL Database ───────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: sleekly-postgres-microservices
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sleekly
+      POSTGRES_PASSWORD: sleekly
+      POSTGRES_DB: sleekly
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sleekly"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - microservices-net
+
+  # ─── Auth Microservice (Port 8081) ──────────────────────────────────────────
+  auth-service:
+    build:
+      context: ../sleekly-auth-service
+      dockerfile: Dockerfile
+    container_name: sleekly-auth-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://sleekly:sleekly@postgres:5432/sleekly
+      JWT_SECRET: dev-jwt-secret-change-in-production
+      FRONTEND_URL: http://localhost:3000
+      PORT: "8081"
+      RUST_LOG: sleekly_auth_service=debug,tower_http=info
+    ports:
+      - "8081:8081"
+    networks:
+      - microservices-net
+
+  # ─── Canvas Microservice (Port 8082) ────────────────────────────────────────
+  canvas-service:
+    build:
+      context: ../sleekly-canvas-service
+      dockerfile: Dockerfile
+    container_name: sleekly-canvas-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://sleekly:sleekly@postgres:5432/sleekly
+      JWT_SECRET: dev-jwt-secret-change-in-production
+      FRONTEND_URL: http://localhost:3000
+      PORT: "8082"
+      RUST_LOG: sleekly_canvas_service=debug,tower_http=info
+      MEDIA_DIR: /app/uploads
+    ports:
+      - "8082:8082"
+    volumes:
+      - media_uploads:/app/uploads
+    networks:
+      - microservices-net
+
+  # ─── Journal Microservice (Port 8083) ───────────────────────────────────────
+  journal-service:
+    build:
+      context: ../sleekly-journal-service
+      dockerfile: Dockerfile
+    container_name: sleekly-journal-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://sleekly:sleekly@postgres:5432/sleekly
+      JWT_SECRET: dev-jwt-secret-change-in-production
+      FRONTEND_URL: http://localhost:3000
+      PORT: "8083"
+      RUST_LOG: sleekly_journal_service=debug,tower_http=info
+    ports:
+      - "8083:8083"
+    networks:
+      - microservices-net
+
+  # ─── Next.js Frontend ──────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ../../cardcanvas-3-tier/sleekly-frontend
+      dockerfile: Dockerfile
+    container_name: sleekly-frontend-microservices
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+      - canvas-service
+      - journal-service
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    networks:
+      - microservices-net
+
+  # ─── Nginx Reverse Proxy / Ingress Gateway ─────────────────────────────────
+  nginx-gateway:
+    image: nginx:alpine
+    container_name: sleekly-nginx-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - microservices-net
+    depends_on:
+      - frontend
+      - auth-service
+      - canvas-service
+      - journal-service

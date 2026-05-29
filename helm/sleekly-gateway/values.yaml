@@ -1,0 +1,41 @@
+ingress:
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+  hosts:
+    - host: sleekly.com
+      paths:
+        - path: /api/auth(/|$)(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-auth
+          servicePort: 8081
+        - path: /api/workspace(/|$)(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-canvas
+          servicePort: 8082
+        - path: /api/cards(/|$)(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-canvas
+          servicePort: 8082
+        - path: /api/whiteboard(/|$)(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-canvas
+          servicePort: 8082
+        - path: /api/media(/|$)(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-canvas
+          servicePort: 8082
+        - path: /api/journal(/|$)(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-journal
+          servicePort: 8083
+        - path: /(.*)
+          pathType: ImplementationSpecific
+          serviceName: sleekly-frontend
+          servicePort: 3000
+  tls:
+    - secretName: sleekly-tls-secret
+      hosts:
+        - sleekly.com

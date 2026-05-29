@@ -1,0 +1,53 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - sleekly-canvas-service/*
+
+variables:
+  dockerRegistryServiceConnection: 'sleekly-acr-connection'
+  imageRepository: 'sleekly-canvas-service'
+  containerRegistry: 'sleeklyprodacr.azurecr.io'
+  dockerfilePath: '$(Build.SourcesDirectory)/sleekly-canvas-service/Dockerfile'
+  tag: '$(Build.BuildId)'
+  vmImageName: 'ubuntu-latest'
+
+stages:
+- stage: BuildAndScan
+  displayName: Build, Scan & Push
+  jobs:
+  - job: BuildJob
+    displayName: Container Build
+    pool:
+      vmImage: $(vmImageName)
+    steps:
+    - task: Docker@2
+      displayName: Build Docker Image
+      inputs:
+        command: build
+        repository: $(imageRepository)
+        dockerfile: $(dockerfilePath)
+        containerRegistry: $(dockerRegistryServiceConnection)
+        tags: |
+          $(tag)
+          latest
+
+    - script: |
+        sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+        wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
+        echo "deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee -a /etc/apt/sources.list.d/trivy.list
+        sudo apt-get update && sudo apt-get install -y trivy
+        trivy image --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed $(containerRegistry)/$(imageRepository):$(tag)
+      displayName: 'Vulnerability Scanning via Trivy'
+
+    - task: Docker@2
+      displayName: Push Docker Image to ACR
+      inputs:
+        command: push
+        repository: $(imageRepository)
+        containerRegistry: $(dockerRegistryServiceConnection)
+        tags: |
+          $(tag)
+          latest

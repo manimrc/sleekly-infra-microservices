@@ -1,0 +1,91 @@
+trigger: none # Triggered manually or by pipeline completion
+
+variables:
+  # Connection strings
+  azureSubscription: 'sleekly-azure-subscription'
+  aksCluster: 'sleekly-prod-aks'
+  resourceGroup: 'sleekly-prod-rg'
+  helmVersion: 'latest'
+
+stages:
+- stage: DeployToProd
+  displayName: Deploy to Production AKS
+  jobs:
+  - job: DeployJob
+    displayName: Helm Deploy
+    pool:
+      vmImage: 'ubuntu-latest'
+    steps:
+    - task: HelmInstaller@0
+      displayName: Install Helm
+      inputs:
+        helmVersionToInstall: $(helmVersion)
+
+    - task: AzureCLI@2
+      displayName: Configure AKS Credentials
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az aks get-credentials --resource-group $(resourceGroup) --name $(aksCluster) --admin
+
+    - task: HelmDeploy@0
+      displayName: Deploy sleekly-auth
+      inputs:
+        connectionType: 'Azure Resource Manager'
+        azureSubscription: $(azureSubscription)
+        azureResourceGroup: $(resourceGroup)
+        kubernetesCluster: $(aksCluster)
+        namespace: 'sleekly-prod'
+        command: 'upgrade'
+        chartType: 'FilePath'
+        chartPath: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-auth'
+        releaseName: 'sleekly-auth'
+        valueFile: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-auth/values.yaml'
+        arguments: '--install --create-namespace'
+
+    - task: HelmDeploy@0
+      displayName: Deploy sleekly-canvas
+      inputs:
+        connectionType: 'Azure Resource Manager'
+        azureSubscription: $(azureSubscription)
+        azureResourceGroup: $(resourceGroup)
+        kubernetesCluster: $(aksCluster)
+        namespace: 'sleekly-prod'
+        command: 'upgrade'
+        chartType: 'FilePath'
+        chartPath: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-canvas'
+        releaseName: 'sleekly-canvas'
+        valueFile: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-canvas/values.yaml'
+        arguments: '--install --create-namespace'
+
+    - task: HelmDeploy@0
+      displayName: Deploy sleekly-journal
+      inputs:
+        connectionType: 'Azure Resource Manager'
+        azureSubscription: $(azureSubscription)
+        azureResourceGroup: $(resourceGroup)
+        kubernetesCluster: $(aksCluster)
+        namespace: 'sleekly-prod'
+        command: 'upgrade'
+        chartType: 'FilePath'
+        chartPath: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-journal'
+        releaseName: 'sleekly-journal'
+        valueFile: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-journal/values.yaml'
+        arguments: '--install --create-namespace'
+
+    - task: HelmDeploy@0
+      displayName: Deploy sleekly-gateway
+      inputs:
+        connectionType: 'Azure Resource Manager'
+        azureSubscription: $(azureSubscription)
+        azureResourceGroup: $(resourceGroup)
+        kubernetesCluster: $(aksCluster)
+        namespace: 'sleekly-prod'
+        command: 'upgrade'
+        chartType: 'FilePath'
+        chartPath: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-gateway'
+        releaseName: 'sleekly-gateway'
+        valueFile: '$(Build.SourcesDirectory)/sleekly-infra/helm/sleekly-gateway/values.yaml'
+        arguments: '--install --create-namespace'
